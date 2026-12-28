@@ -88,6 +88,26 @@ TODO: {
 
     ok !eval { $r->info_open3($^X, '-e', 'exit 1'); 1 };
     like $@, qr{open3 command '.* -e exit 1' failed: Command exited with exit code 1 at .* line \d+}, 'verbose error message with failed info_open3 command';
+
+    {
+	my $size = 200_000; # does not fit into a pipe
+	local $SIG{ALRM} = sub { die "Timeout" };
+	my($stdout, $stderr);
+	alarm(20);
+	eval { $stdout = $r->open3({errref => \$stderr}, $^X, '-e', 'print STDERR "e" x $ARGV[0]; print STDOUT "o" x $ARGV[0]', $size) };
+	my $err = $@;
+	alarm(0);
+	is $err, '', 'No timeout with large output on both stdout and stderr';
+	ok $stdout eq 'o' x $size, 'got complete stdout';
+	ok $stderr eq 'e' x $size, 'got complete stderr';
+    }
+
+    {
+	my $signals = 0;
+	local $SIG{USR1} = sub { $signals++ };
+	is $r->open3($^X, '-e', '$| = 1; for (1..2) { select undef, undef, undef, 0.2; kill USR1 => getppid; select undef, undef, undef, 0.2; print }'), '12', 'signals do not truncate output';
+	ok $signals, 'got signals';
+    }
 }
 
 {

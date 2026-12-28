@@ -935,14 +935,17 @@ use warnings;
 	$sel->add($chld_err);
 
 	my %buf = ($chld_out => '', $chld_err => '');
-	while(my @ready_fhs = $sel->can_read()) {
+	while($sel->count) {
+	    my @ready_fhs = $sel->can_read(); # empty if interrupted by a signal
+	    last if !@ready_fhs && Doit::IS_WIN; # select works only with sockets on Windows
 	    for my $ready_fh (@ready_fhs) {
+		# read only once: the next read could block while
+		# the command is writing to the other filehandle
 		my $buf = '';
-		while (sysread $ready_fh, $buf, 1024, length $buf) { }
+		sysread $ready_fh, $buf, 1024;
 		if ($buf eq '') { # eof
 		    $sel->remove($ready_fh);
 		    $ready_fh->close;
-		    last if $sel->count == 0;
 		} else {
 		    $buf{$ready_fh} .= $buf;
 		}
